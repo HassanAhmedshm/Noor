@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">نور</string>
+    <string name="font_size_label">الحجم %1$s</string>
+    <string name="mode_description">%1$s\n%2$s</string>
+    <string name="tab_bookmarks">العلامات</string>
+    <string name="tab_surahs">السور</string>
+    <string name="tab_juzs">الأجزاء</string>
+    <string name="audio_time_pair">%1$s / %2$s</string>
+    <string name="tafsir_download_progress">جاري التحميل: %1$s من ١١٤ سورة</string>
+</resources>

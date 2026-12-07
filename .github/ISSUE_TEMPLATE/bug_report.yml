@@ -1,0 +1,61 @@
+name: Bug Report
+description: Report a layout issue, Tajweed color bug, audio/tafseer download failure, or crash in Noor
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for reporting an issue with Noor! Please include the details below so we can reproduce it.
+  - type: input
+    id: app_version
+    attributes:
+      label: App Version
+      description: e.g. v0.1.2
+      placeholder: "v0.1.2"
+    validations:
+      required: true
+  - type: input
+    id: android_version
+    attributes:
+      label: Android Version
+      description: Noor supports Android 11 (API 30) and later.
+      placeholder: "Android 13"
+    validations:
+      required: true
+  - type: input
+    id: device_model
+    attributes:
+      label: Device Model & System Font Scale (Optional)
+      placeholder: "Pixel 6 / Default font scale"
+    validations:
+      required: false
+  - type: textarea
+    id: location
+    attributes:
+      label: Surah / Page / Screen (if applicable)
+      description: Which screen, surah/ayah, or mushaf page were you viewing?
+      placeholder: "Page Mode, Surah Al-Baqarah (Page 13), Tajweed enabled"
+    validations:
+      required: false
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open Noor
+        2. Switch to ...
+        3. Tap ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: Expected vs Actual Behavior
+    validations:
+      required: true

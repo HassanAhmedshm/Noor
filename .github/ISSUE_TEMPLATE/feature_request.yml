@@ -1,0 +1,24 @@
+name: Feature Request
+description: Suggest an improvement to reading comfort, accessibility, reciters, tafseers, or navigation
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature Summary
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Why would this help readers?
+      description: Keep in mind Noor aims to stay quiet, distraction-free, and zero-dependency.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Behavior (Optional)
+    validations:
+      required: false
