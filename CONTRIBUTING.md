@@ -10,6 +10,7 @@ Thank you for helping improve **Noor — Minimalist Quran**! All code contributi
 ## Core Design Principles
 - **Zero third-party runtime dependencies:** Production code uses only Kotlin stdlib and Android framework Views. Please avoid adding external runtime libraries unless there is an extraordinary justification.
 - **Scripture integrity is sacred:** Never modify `app/src/main/assets/quran.txt`, `surahs.txt`, or `translation_en.txt` manually. All Quran text must preserve exact source code points from verified primary sources (`DATA_SOURCES.md`).
+- **IslamHouse / QuranEnc partner terms:** Keep all QuranEnc translations and footnotes complete and unchanged, always display the translation title with `Source: QuranEnc.com` and the version number wherever the translation appears in the app, keep all content free and ad-free, and report any translation errors to `admin@islamhouse.com` instead of editing them locally.
 - **Accessibility & simplicity first:** Keep touch targets `>= 48dp`, support large system font scales (`1.3x` / `1.6x`) cleanly, and preserve RTL + Words/Icons parity.
 - **No trackers, ads, or accounts.**
 

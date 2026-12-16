@@ -479,8 +479,8 @@ class AyahSheetView(
                 }
             }
 
-            val versionSuffix = if (selected.version.isNotBlank()) " · الإصدار ${selected.version}" else ""
-            body.addView(context.label("المصدر: QuranEnc.com$versionSuffix", 14f, MUTED).apply {
+            val versionSuffix = if (selected.version.isNotBlank()) ", v${selected.version}" else ""
+            body.addView(context.label("${selected.title} — Source: QuranEnc.com$versionSuffix", 14f, MUTED).apply {
                 setPadding(0, context.dp(8), 0, 0)
             })
         } else {
@@ -495,9 +495,9 @@ class AyahSheetView(
             body.addView(context.button("تحميل هذه السورة") {
                 startTranslationSurahDownload(selected, ayah)
             })
-            val versionSuffix = if (selected.version.isNotBlank()) " · الإصدار ${selected.version}" else ""
+            val versionSuffix = if (selected.version.isNotBlank()) ", v${selected.version}" else ""
             body.addView(context.label(
-                "المصدر: QuranEnc.com$versionSuffix — تُحفظ الترجمة بعد التحميل للقراءة دون إنترنت، ويمكنك تحميل الترجمات كاملة أو حذفها من الإعدادات.",
+                "${selected.title} — Source: QuranEnc.com$versionSuffix\nتُحفظ الترجمة بعد التحميل للقراءة دون إنترنت، ويمكنك تحميل الترجمات كاملة أو حذفها من الإعدادات.",
                 14f,
                 MUTED,
             ).apply {
