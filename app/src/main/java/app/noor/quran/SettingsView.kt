@@ -13,6 +13,7 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import java.util.Locale
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.atomic.AtomicBoolean
@@ -23,6 +24,7 @@ class SettingsView(
     private val preferences: Preferences,
     private val audioRepo: AudioRepository,
     private val tafsirRepo: TafsirRepository,
+    private val translationRepo: TranslationRepository,
     private val player: RecitationPlayer,
     private val executor: ExecutorService,
     private val initialScrollY: Int = 0,
@@ -50,12 +52,21 @@ class SettingsView(
     private val darkPagesContainer = context.column()
     private val downloadedAudioContainer = context.column()
     private val tafsirContainer = context.column()
+    private val translationContainer = context.column()
 
     private var tafsirDownloadCancel = AtomicBoolean(false)
     private var activeTafsirSlug: String? = null
     private var tafsirDoneCount: Int = 0
     private var tafsirProgressLabel: TextView? = null
     private var tafsirError: String? = null
+
+    private var translationDownloadCancel = AtomicBoolean(false)
+    private var activeTranslationKey: String? = null
+    private var translationDoneCount: Int = 0
+    private var translationProgressLabel: TextView? = null
+    private var translationError: String? = null
+    private var loadingTranslationCatalog: Boolean = false
+    private var showAllTranslationCatalog: Boolean = false
 
     private lateinit var scrollView: ScrollView
     private lateinit var preview: TextView
@@ -196,18 +207,24 @@ class SettingsView(
         })
         body.addView(tafsirContainer, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
+        body.addView(context.label("الترجمات المحمّلة (QuranEnc)", 22f).bold().apply {
+            setPadding(0, context.dp(28), 0, context.dp(10))
+        })
+        body.addView(translationContainer, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
         body.addView(context.label(
-            "اضغط على الشاشة أثناء القراءة لإظهار الأدوات، واضغط مطولاً على أي آية للترجمة الإنجليزية والتفسير والاستماع.",
+            "اضغط على الشاشة أثناء القراءة لإظهار الأدوات، واضغط مطولاً على أي آية للترجمة والتفسير والاستماع.",
             17f,
             MUTED,
         ).apply { setPadding(0, context.dp(28), 0, context.dp(8)) })
 
         body.addView(context.label(
             "نص القرآن: Quranpedia.net، مجمع الملك فهد.\n" +
-                "ترقيم الصفحات والأجزاء والترجمة الإنجليزية: Tanzil.net.\n" +
+                "ترقيم الصفحات والأجزاء والترجمة الإنجليزية المدمجة: Tanzil.net.\n" +
+                "الترجمات متعددة اللغات: QuranEnc.com.\n" +
                 "تلوين التجويد: cpfair/quran-tajweed (CC BY 4.0).\n" +
                 "التلاوات: Quran.com / QuranicAudio / MP3Quran · its3li (CC0) · التفاسير: spa5k/tafsir_api.\n" +
-                "يعمل التطبيق دون إنترنت باستثناء تحميل السور والتفاسير عند الطلب.",
+                "يعمل التطبيق دون إنترنت باستثناء تحميل السور والتفاسير والترجمات عند الطلب.",
             15f,
             MUTED,
         ).apply { setPadding(0, context.dp(14), 0, context.dp(12)) })
@@ -230,6 +247,7 @@ class SettingsView(
         renderDarkPagesToggle()
         renderDownloadedAudio()
         renderTafseers()
+        renderTranslations()
     }
 
     private fun renderHeader() {
@@ -245,6 +263,7 @@ class SettingsView(
 
     override fun onDetachedFromWindow() {
         tafsirDownloadCancel.set(true)
+        translationDownloadCancel.set(true)
         super.onDetachedFromWindow()
     }
 
@@ -525,6 +544,217 @@ class SettingsView(
                     }
                 }
                 renderTafseers()
+            }
+        }
+    }
+
+    private fun renderTranslations() {
+        translationProgressLabel = null
+        translationContainer.removeAllViews()
+
+        translationContainer.addView(context.label(
+            "الترجمة الإنجليزية (Sahih International) مدمجة وتعمل دون إنترنت. يمكنك تحميل ترجمات إضافية من QuranEnc.com للقراءة دون إنترنت.",
+            15f,
+            MUTED,
+        ).apply {
+            setPadding(0, 0, 0, context.dp(10))
+        })
+
+        val allRemote = translationRepo.remoteEditions()
+        val hasCached = translationRepo.hasCachedCatalog()
+        translationContainer.addView(context.flow().apply {
+            setPadding(0, 0, 0, context.dp(10))
+            if (loadingTranslationCatalog) {
+                addView(context.label("جاري تحميل قائمة اللغات من QuranEnc.com...", 15f, MUTED).apply {
+                    padding(6)
+                })
+            } else {
+                if (!hasCached) {
+                    addView(context.button("تحميل جميع اللغات (٧٨ لغة) من QuranEnc") {
+                        fetchAllTranslationsCatalog()
+                    }.apply {
+                        minHeight = context.dp(48)
+                        minimumHeight = context.dp(48)
+                        textSize = 15f
+                    })
+                } else {
+                    addView(context.button(
+                        if (showAllTranslationCatalog) "عرض اللغات الشائعة فقط"
+                        else "عرض جميع اللغات (${arabicNumber(allRemote.size)})",
+                    ) {
+                        showAllTranslationCatalog = !showAllTranslationCatalog
+                        renderTranslations()
+                    }.apply {
+                        minHeight = context.dp(48)
+                        minimumHeight = context.dp(48)
+                        textSize = 15f
+                    })
+                    addView(context.button("تحديث القائمة") {
+                        fetchAllTranslationsCatalog()
+                    }.apply {
+                        minHeight = context.dp(48)
+                        minimumHeight = context.dp(48)
+                        textSize = 15f
+                    })
+                }
+            }
+        })
+
+        translationError?.let { msg ->
+            translationContainer.addView(context.label(msg, 16f, DANGER).apply {
+                setPadding(0, 0, 0, context.dp(8))
+            })
+        }
+
+        val editionsToShow: List<TranslationEdition> = if (showAllTranslationCatalog && hasCached) {
+            allRemote
+        } else {
+            val merged = LinkedHashMap<String, TranslationEdition>()
+            translationRepo.downloadedRemoteEditions().forEach { merged[it.key] = it }
+            TranslationRepository.CURATED_EDITIONS.forEach { edition ->
+                val resolved = allRemote.find { it.key == edition.key } ?: edition
+                merged.putIfAbsent(resolved.key, resolved)
+            }
+            merged.values.toList()
+        }
+
+        editionsToShow.forEach { edition ->
+            val count = translationRepo.downloadedSurahCount(edition.key)
+            val bytes = translationRepo.editionBytes(edition.key)
+            val card = context.column().apply {
+                background = rounded(CARD_BG, 10, LINE, context)
+                padding(12)
+            }
+            val status = when {
+                activeTranslationKey == edition.key -> context.getString(R.string.tafsir_download_progress, arabicNumber(translationDoneCount))
+                count >= 114 -> "محمّل بالكامل (${formatBytesArabic(bytes)})"
+                count > 0 -> "محمّل ${arabicNumber(count)} من ١١٤ سورة (${formatBytesArabic(bytes)})"
+                else -> "غير محمّل"
+            }
+            card.addView(context.label(edition.title, 17f, INK).bold())
+            val metaParts = buildList {
+                add("QuranEnc.com")
+                if (edition.version.isNotBlank()) add("v${edition.version}")
+                if (edition.languageCode.isNotBlank()) add(edition.languageCode.uppercase(Locale.US))
+            }.joinToString(" · ")
+            card.addView(context.label(metaParts, 14f, MUTED).apply {
+                setPadding(0, context.dp(2), 0, 0)
+            })
+            val statusLabel = context.label(status, 15f, if (count > 0) GREEN else MUTED).apply {
+                setPadding(0, context.dp(4), 0, context.dp(8))
+            }
+            if (activeTranslationKey == edition.key) {
+                translationProgressLabel = statusLabel
+            }
+            card.addView(statusLabel)
+            card.addView(context.flow().apply {
+                if (activeTranslationKey == edition.key) {
+                    addView(context.button("إلغاء") {
+                        translationDownloadCancel.set(true)
+                        activeTranslationKey = null
+                        translationProgressLabel = null
+                        renderTranslations()
+                    }.apply {
+                        minHeight = context.dp(48)
+                        minimumHeight = context.dp(48)
+                        textSize = 16f
+                    })
+                } else {
+                    if (count < 114) {
+                        addView(context.button("تحميل كامل") {
+                            startFullTranslationDownload(edition)
+                        }.apply {
+                            minHeight = context.dp(48)
+                            minimumHeight = context.dp(48)
+                            textSize = 16f
+                        })
+                    }
+                    if (count > 0) {
+                        addView(context.button("حذف") {
+                            context.themedDialog()
+                                .setTitle("حذف ${edition.title}؟")
+                                .setMessage("سيتم حذف السور المحمّلة من هذه الترجمة (${formatBytesArabic(bytes)}).")
+                                .setNegativeButton("إلغاء", null)
+                                .setPositiveButton("حذف") { _, _ ->
+                                    translationRepo.deleteEdition(edition.key)
+                                    if (preferences.selectedTranslationKey == edition.key) {
+                                        preferences.selectedTranslationKey = TranslationRepository.BUNDLED_KEY
+                                    }
+                                    renderTranslations()
+                                }
+                                .show()
+                        }.apply {
+                            setTextColor(DANGER)
+                            minHeight = context.dp(48)
+                            minimumHeight = context.dp(48)
+                            textSize = 16f
+                        })
+                    }
+                }
+            })
+            translationContainer.addView(card, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = context.dp(8)
+            })
+        }
+    }
+
+    private fun fetchAllTranslationsCatalog() {
+        translationDownloadCancel.set(true)
+        val token = AtomicBoolean(false)
+        translationDownloadCancel = token
+        loadingTranslationCatalog = true
+        translationError = null
+        renderTranslations()
+
+        executor.execute {
+            val result = translationRepo.fetchCatalog(token)
+            post {
+                if (token.get()) return@post
+                loadingTranslationCatalog = false
+                result.onSuccess {
+                    showAllTranslationCatalog = true
+                }.onFailure { err ->
+                    if (err !is CancellationException) {
+                        android.util.Log.e("NoorTranslation", "Catalog fetch failed", err)
+                        translationError = "تعذر تحميل قائمة اللغات من QuranEnc.com. تأكد من الاتصال بالإنترنت ثم أعد المحاولة."
+                    }
+                }
+                renderTranslations()
+            }
+        }
+    }
+
+    private fun startFullTranslationDownload(edition: TranslationEdition) {
+        translationDownloadCancel.set(true)
+        val token = AtomicBoolean(false)
+        translationDownloadCancel = token
+        activeTranslationKey = edition.key
+        translationDoneCount = translationRepo.downloadedSurahCount(edition.key)
+        translationError = null
+        renderTranslations()
+
+        executor.execute {
+            val result = translationRepo.downloadFullEdition(edition.key, token) { done, _ ->
+                translationDoneCount = done
+                if (!token.get()) {
+                    post {
+                        if (!token.get() && activeTranslationKey == edition.key) {
+                            translationProgressLabel?.text = context.getString(R.string.tafsir_download_progress, arabicNumber(done))
+                        }
+                    }
+                }
+            }
+            post {
+                if (token.get()) return@post
+                activeTranslationKey = null
+                translationProgressLabel = null
+                result.onFailure { err ->
+                    if (err !is CancellationException) {
+                        android.util.Log.e("NoorTranslation", "Full download failed for ${edition.key}", err)
+                        translationError = "تعذر إكمال تحميل ${edition.title}. تأكد من الاتصال بالإنترنت ثم أعد المحاولة."
+                    }
+                }
+                renderTranslations()
             }
         }
     }

@@ -279,4 +279,112 @@ class QuranTest {
         assertEquals(AyahSpan(sampleAyah, 0, 12, 16), shifted[0])
         assertEquals(AyahSpan(sampleAyah, 17, 28, 32), shifted[1])
     }
+
+    @Test
+    fun translationRepositoryParsesCatalogSurahsAndManagesFiles() {
+        val catalogJson = """
+            {
+              "translations": [
+                {
+                  "key": "english_rwwad",
+                  "direction": "ltr",
+                  "language_iso_code": "en",
+                  "version": "1.0.22",
+                  "title": "English Translation - Rowwad Translation Center",
+                  "description": "Rowwad English translation"
+                },
+                {
+                  "key": "urdu_junagarhi",
+                  "direction": "rtl",
+                  "language_iso_code": "ur",
+                  "version": "1.1.3",
+                  "title": "Urdu Translation - Muhammad Junagarhi",
+                  "description": ""
+                },
+                {
+                  "key": "../bad_path",
+                  "direction": "ltr",
+                  "language_iso_code": "en",
+                  "version": "1.0.0",
+                  "title": "Invalid Key"
+                }
+              ]
+            }
+        """.trimIndent()
+        val catalog = TranslationRepository.parseCatalogJson(catalogJson)
+        assertEquals(2, catalog.size)
+        assertEquals("english_rwwad", catalog[0].key)
+        assertEquals("1.0.22", catalog[0].version)
+        assertFalse(catalog[0].isRtl)
+        assertEquals("urdu_junagarhi", catalog[1].key)
+        assertTrue(catalog[1].isRtl)
+
+        val surahJson = """
+            {
+              "result": [
+                {
+                  "id": "1",
+                  "sura": "1",
+                  "aya": "1",
+                  "arabic_text": "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ",
+                  "translation": "In the name of Allah, the Most Compassionate, the Most Merciful.",
+                  "footnotes": ""
+                },
+                {
+                  "id": "2",
+                  "sura": "1",
+                  "aya": "2",
+                  "arabic_text": "ٱلۡحَمۡدُ لِلَّهِ رَبِّ ٱلۡعَٰلَمِينَ",
+                  "translation": "All praise is due to Allah[1], the Lord[2] of the worlds[3],",
+                  "footnotes": "[1] Allah is God\u2019s unique name.\n [2] \"rabb\" means Lord."
+                }
+              ]
+            }
+        """.trimIndent()
+        val surahMap = TranslationRepository.parseSurahJson(surahJson)
+        assertEquals(2, surahMap.size)
+        assertEquals("In the name of Allah, the Most Compassionate, the Most Merciful.", surahMap[1]?.text)
+        assertEquals("", surahMap[1]?.footnotes)
+        assertEquals("All praise is due to Allah[1], the Lord[2] of the worlds[3],", surahMap[2]?.text)
+        assertEquals("[1] Allah is God’s unique name.\n [2] \"rabb\" means Lord.", surahMap[2]?.footnotes)
+
+        val tempRoot = createTempDirectory("noor-translation-test").toFile()
+        try {
+            val repo = TranslationRepository(tempRoot)
+            assertTrue(repo.isSurahDownloaded(TranslationRepository.BUNDLED_KEY, 1))
+            assertEquals(114, repo.downloadedSurahCount(TranslationRepository.BUNDLED_KEY))
+            assertFalse(repo.isSurahDownloaded("english_rwwad", 1))
+            assertEquals(0, repo.downloadedSurahCount("english_rwwad"))
+            assertEquals(0L, repo.totalDownloadedBytes())
+
+            repo.surahFile("english_rwwad", 1).apply {
+                parentFile!!.mkdirs()
+                writeText(surahJson, Charsets.UTF_8)
+            }
+            assertTrue(repo.isSurahDownloaded("english_rwwad", 1))
+            assertEquals(1, repo.downloadedSurahCount("english_rwwad"))
+            assertTrue(repo.editionBytes("english_rwwad") > 0L)
+            assertEquals(repo.editionBytes("english_rwwad"), repo.totalDownloadedBytes())
+            assertEquals(1, repo.downloadedRemoteEditions().size)
+
+            val entry = repo.getAyahTranslation("english_rwwad", 1, 2)
+            assertNotNull(entry)
+            assertEquals("All praise is due to Allah[1], the Lord[2] of the worlds[3],", entry.text)
+            assertTrue(entry.footnotes.contains("unique name"))
+
+            assertTrue(repo.deleteEdition("english_rwwad"))
+            assertFalse(repo.isSurahDownloaded("english_rwwad", 1))
+            assertNull(repo.getAyahTranslation("english_rwwad", 1, 2))
+            assertEquals(0L, repo.totalDownloadedBytes())
+
+            repo.surahFile("urdu_junagarhi", 1).apply {
+                parentFile!!.mkdirs()
+                writeText(surahJson, Charsets.UTF_8)
+            }
+            assertTrue(repo.deleteAll())
+            assertEquals(0, repo.downloadedSurahCount("urdu_junagarhi"))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
 }

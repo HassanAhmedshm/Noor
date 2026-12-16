@@ -16,6 +16,7 @@ class MainActivity : Activity() {
     private lateinit var bundle: QuranBundle
     private lateinit var audioRepo: AudioRepository
     private lateinit var tafsirRepo: TafsirRepository
+    private lateinit var translationRepo: TranslationRepository
     private lateinit var player: RecitationPlayer
     private lateinit var container: FrameLayout
 
@@ -38,6 +39,7 @@ class MainActivity : Activity() {
 
         audioRepo = AudioRepository(this)
         tafsirRepo = TafsirRepository(this)
+        translationRepo = TranslationRepository(this)
         player = RecitationPlayer(this) { state ->
             runOnUiThread {
                 if (!isDestroyed) reader?.onPlaybackStateChanged(state)
@@ -112,6 +114,7 @@ class MainActivity : Activity() {
             preferences = preferences,
             audioRepo = audioRepo,
             tafsirRepo = tafsirRepo,
+            translationRepo = translationRepo,
             player = player,
             executor = executor,
             onSettings = { showSettings() },
@@ -133,6 +136,7 @@ class MainActivity : Activity() {
                 preferences = preferences,
                 audioRepo = audioRepo,
                 tafsirRepo = tafsirRepo,
+                translationRepo = translationRepo,
                 player = player,
                 executor = executor,
                 initialScrollY = initialScrollY,

@@ -23,6 +23,7 @@ class AyahSheetView(
     private val preferences: Preferences,
     private val audioRepo: AudioRepository,
     private val tafsirRepo: TafsirRepository,
+    private val translationRepo: TranslationRepository,
     private val player: RecitationPlayer,
     private val executor: ExecutorService,
     private val onBookmarkChanged: () -> Unit,
@@ -114,6 +115,14 @@ class AyahSheetView(
     private var downloadingTafsirSurah: Int = 0
     private var tafsirError: String? = null
 
+    private var translationCancel = AtomicBoolean(false)
+    private var downloadingTranslationKey: String? = null
+    private var downloadingTranslationSurah: Int = 0
+    private var translationError: String? = null
+    private var loadingTranslationCatalog: Boolean = false
+    private var showTranslationPicker: Boolean = false
+    private var showFootnotes: Boolean = false
+
     init {
         visibility = GONE
         layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -151,6 +160,9 @@ class AyahSheetView(
             cancelActiveDownloads()
             audioError = null
             tafsirError = null
+            translationError = null
+            showFootnotes = false
+            showTranslationPicker = false
         }
         currentAyah = ayah
         activeTab = initialTab
@@ -209,6 +221,9 @@ class AyahSheetView(
         downloadingReciter = null
         tafsirCancel.set(true)
         downloadingTafsirSlug = null
+        translationCancel.set(true)
+        downloadingTranslationKey = null
+        loadingTranslationCatalog = false
     }
 
     private fun renderHeader() {
@@ -276,7 +291,7 @@ class AyahSheetView(
     private fun renderTabs() {
         tabsRow.removeAllViews()
         val tabs = listOf(
-            Tab.TRANSLATION to "الترجمة الإنجليزية",
+            Tab.TRANSLATION to "الترجمة",
             Tab.AUDIO to "الاستماع (الشيوخ)",
             Tab.TAFSIR to "التفسير",
         )
@@ -308,22 +323,250 @@ class AyahSheetView(
     }
 
     private fun renderTranslation(ayah: Ayah) {
-        val translation = bundle.translations.get(ayah.surah, ayah.number)
-            ?: "Translation unavailable for this ayah."
-        body.addView(context.label("الترجمة الإنجليزية (Sahih International)", 16f, MUTED).apply {
-            setPadding(0, context.dp(4), 0, context.dp(10))
+        val surahInfo = bundle.quran.surahs[ayah.surah - 1]
+        val selected = translationRepo.editionByKey(preferences.selectedTranslationKey)
+
+        // Compact selector: bundled Sahih International + downloaded QuranEnc editions + current selection + more languages toggle
+        val quickEditions = LinkedHashMap<String, TranslationEdition>()
+        quickEditions[TranslationRepository.BUNDLED_KEY] = TranslationRepository.BUNDLED_SAHIH
+        translationRepo.downloadedRemoteEditions().forEach { quickEditions[it.key] = it }
+        if (!selected.isBundled) {
+            quickEditions[selected.key] = selected
+        }
+
+        val selectorFlow = context.flow()
+        quickEditions.values.forEach { edition ->
+            val chipLabel = when {
+                edition.isBundled -> "Sahih International (Offline)"
+                translationRepo.isSurahDownloaded(edition.key, ayah.surah) -> "${shortTranslationLabel(edition)} ✓"
+                else -> shortTranslationLabel(edition)
+            }
+            selectorFlow.addView(context.chipButton(chipLabel, edition.key == selected.key) {
+                preferences.selectedTranslationKey = edition.key
+                translationError = null
+                showFootnotes = false
+                renderBody()
+            })
+        }
+        selectorFlow.addView(context.chipButton(
+            if (showTranslationPicker) "إخفاء اللغات ▴" else "المزيد من اللغات (QuranEnc) ▾",
+            showTranslationPicker,
+        ) {
+            showTranslationPicker = !showTranslationPicker
+            renderBody()
         })
-        body.addView(TextView(context).apply {
-            text = translation
-            textSize = 19f
-            setTextColor(INK)
-            textDirection = View.TEXT_DIRECTION_LTR
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-            gravity = Gravity.START
-            setLineSpacing(0f, 1.35f)
-            padding(14)
-            background = rounded(CARD_BG, 10, LINE, context)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        body.addView(selectorFlow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = context.dp(10)
+        })
+
+        if (showTranslationPicker) {
+            val pickerCard = context.column().apply {
+                background = rounded(CARD_BG, 12, LINE, context)
+                padding(12)
+            }
+            pickerCard.addView(context.label("اختر لغة الترجمة من QuranEnc.com:", 16f, INK).bold().apply {
+                setPadding(0, 0, 0, context.dp(6))
+            })
+            if (loadingTranslationCatalog) {
+                pickerCard.addView(context.label("جاري تحميل قائمة اللغات من QuranEnc.com...", 15f, MUTED).apply {
+                    setPadding(0, context.dp(4), 0, context.dp(8))
+                })
+            } else if (!translationRepo.hasCachedCatalog()) {
+                pickerCard.addView(context.button("تحميل جميع اللغات (٧٨ لغة) من QuranEnc") {
+                    fetchTranslationCatalog(ayah)
+                }.apply {
+                    textSize = 15f
+                    minHeight = context.dp(48)
+                    minimumHeight = context.dp(48)
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = context.dp(8)
+                    }
+                })
+            }
+            val remoteFlow = context.flow()
+            translationRepo.remoteEditions().forEach { edition ->
+                val hasSurah = translationRepo.isSurahDownloaded(edition.key, ayah.surah)
+                val labelText = if (hasSurah) "${edition.title} ✓" else edition.title
+                remoteFlow.addView(context.chipButton(labelText, edition.key == selected.key) {
+                    preferences.selectedTranslationKey = edition.key
+                    translationError = null
+                    showFootnotes = false
+                    showTranslationPicker = false
+                    renderBody()
+                })
+            }
+            pickerCard.addView(remoteFlow)
+            body.addView(pickerCard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = context.dp(12)
+            })
+        }
+
+        if (selected.isBundled) {
+            val translation = bundle.translations.get(ayah.surah, ayah.number)
+                ?: "Translation unavailable for this ayah."
+            body.addView(context.label("الترجمة الإنجليزية (Sahih International · دون إنترنت)", 16f, MUTED).apply {
+                setPadding(0, context.dp(2), 0, context.dp(8))
+            })
+            body.addView(TextView(context).apply {
+                text = translation
+                textSize = 19f
+                setTextColor(INK)
+                textDirection = View.TEXT_DIRECTION_LTR
+                layoutDirection = View.LAYOUT_DIRECTION_LTR
+                gravity = Gravity.START
+                setLineSpacing(0f, 1.35f)
+                padding(14)
+                background = rounded(CARD_BG, 10, LINE, context)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            return
+        }
+
+        if (downloadingTranslationKey == selected.key && downloadingTranslationSurah == ayah.surah) {
+            body.addView(context.label("جاري تحميل ${selected.title} لسورة ${surahInfo.name}...", 17f, INK).apply {
+                padding(8)
+            })
+            body.addView(context.button("إلغاء") {
+                translationCancel.set(true)
+                downloadingTranslationKey = null
+                renderBody()
+            })
+            return
+        }
+
+        val entry = translationRepo.getAyahTranslation(selected.key, ayah.surah, ayah.number)
+        if (entry != null) {
+            body.addView(context.label(selected.title, 16f, MUTED).apply {
+                setPadding(0, context.dp(2), 0, context.dp(8))
+            })
+            body.addView(TextView(context).apply {
+                text = entry.text
+                textSize = 19f
+                setTextColor(INK)
+                textDirection = if (selected.isRtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+                layoutDirection = if (selected.isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                gravity = Gravity.START
+                setLineSpacing(0f, 1.35f)
+                padding(14)
+                background = rounded(CARD_BG, 10, LINE, context)
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+            if (entry.footnotes.isNotBlank()) {
+                body.addView(context.chipButton(
+                    if (showFootnotes) "إخفاء الحواشي ▴" else "عرض الحواشي ▾",
+                    showFootnotes,
+                ) {
+                    showFootnotes = !showFootnotes
+                    renderBody()
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = context.dp(8)
+                    }
+                })
+                if (showFootnotes) {
+                    body.addView(TextView(context).apply {
+                        text = entry.footnotes
+                        textSize = 15f
+                        setTextColor(MUTED)
+                        textDirection = if (selected.isRtl) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR
+                        layoutDirection = if (selected.isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                        gravity = Gravity.START
+                        setLineSpacing(0f, 1.35f)
+                        padding(12)
+                        background = rounded(CARD_BG, 10, LINE, context)
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        topMargin = context.dp(6)
+                    })
+                }
+            }
+
+            val versionSuffix = if (selected.version.isNotBlank()) " · الإصدار ${selected.version}" else ""
+            body.addView(context.label("المصدر: QuranEnc.com$versionSuffix", 14f, MUTED).apply {
+                setPadding(0, context.dp(8), 0, 0)
+            })
+        } else {
+            translationError?.let { msg ->
+                body.addView(context.label(msg, 16f, DANGER).apply {
+                    setPadding(0, 0, 0, context.dp(8))
+                })
+            }
+            body.addView(context.label("ترجمة سورة ${surahInfo.name} غير محمّلة بعد (${selected.title}).", 17f, INK).apply {
+                setPadding(0, context.dp(4), 0, context.dp(10))
+            })
+            body.addView(context.button("تحميل هذه السورة") {
+                startTranslationSurahDownload(selected, ayah)
+            })
+            val versionSuffix = if (selected.version.isNotBlank()) " · الإصدار ${selected.version}" else ""
+            body.addView(context.label(
+                "المصدر: QuranEnc.com$versionSuffix — تُحفظ الترجمة بعد التحميل للقراءة دون إنترنت، ويمكنك تحميل الترجمات كاملة أو حذفها من الإعدادات.",
+                14f,
+                MUTED,
+            ).apply {
+                setPadding(0, context.dp(10), 0, 0)
+            })
+        }
+    }
+
+    private fun shortTranslationLabel(edition: TranslationEdition): String {
+        val base = edition.title.substringBefore(" - ").trim()
+        return if (base.length in 3..28) base else edition.title.take(28)
+    }
+
+    private fun fetchTranslationCatalog(ayah: Ayah) {
+        translationCancel.set(true)
+        val token = AtomicBoolean(false)
+        translationCancel = token
+        loadingTranslationCatalog = true
+        translationError = null
+        renderBody()
+
+        executor.execute {
+            val result = translationRepo.fetchCatalog(token)
+            post {
+                if (token.get()) return@post
+                loadingTranslationCatalog = false
+                result.onFailure { err ->
+                    if (err !is CancellationException) {
+                        android.util.Log.e("NoorTranslation", "Catalog fetch failed", err)
+                        translationError = "تعذر تحميل قائمة اللغات من QuranEnc.com. تأكد من الاتصال بالإنترنت."
+                    }
+                }
+                if (visibility == VISIBLE && activeTab == Tab.TRANSLATION && currentAyah == ayah) {
+                    renderBody()
+                }
+            }
+        }
+    }
+
+    private fun startTranslationSurahDownload(edition: TranslationEdition, ayah: Ayah) {
+        val surahInfo = bundle.quran.surahs[ayah.surah - 1]
+        translationCancel.set(true)
+        val token = AtomicBoolean(false)
+        translationCancel = token
+        downloadingTranslationKey = edition.key
+        downloadingTranslationSurah = ayah.surah
+        translationError = null
+        renderBody()
+
+        executor.execute {
+            val result = translationRepo.downloadSurah(edition.key, ayah.surah, token)
+            post {
+                if (token.get()) return@post
+                downloadingTranslationKey = null
+                result.onSuccess {
+                    if (visibility == VISIBLE && activeTab == Tab.TRANSLATION && currentAyah == ayah) {
+                        renderBody()
+                    }
+                }.onFailure { err ->
+                    if (err !is CancellationException) {
+                        android.util.Log.e("NoorTranslation", "Download failed for ${edition.key}:${ayah.surah}", err)
+                        translationError = "تعذر تحميل ترجمة سورة ${surahInfo.name}. تأكد من الاتصال بالإنترنت ثم أعد المحاولة."
+                        if (visibility == VISIBLE && activeTab == Tab.TRANSLATION && currentAyah == ayah) {
+                            renderBody()
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun renderAudio(ayah: Ayah) {

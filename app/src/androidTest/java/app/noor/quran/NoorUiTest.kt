@@ -41,6 +41,7 @@ class NoorUiTest {
         context.getSharedPreferences("reader", Context.MODE_PRIVATE).edit().clear().commit()
         AudioRepository(context).deleteAll()
         TafsirRepository(context).deleteAll()
+        TranslationRepository(context).deleteAll()
         openNoor()
     }
 
@@ -234,9 +235,9 @@ class NoorUiTest {
         assertTrue("Quran text on page 1 should be visible", quranText != null)
         quranText!!.longClick()
 
-        assertTrue(device.wait(Until.hasObject(By.text("الترجمة الإنجليزية")), 3_000))
+        assertTrue(device.wait(Until.hasObject(By.text("الترجمة")), 3_000))
         assertTrue(device.wait(Until.hasObject(By.textContains("Sahih International")), 3_000))
-        listOf("الترجمة الإنجليزية", "الاستماع (الشيوخ)", "التفسير").forEach { tab ->
+        listOf("الترجمة", "الاستماع (الشيوخ)", "التفسير").forEach { tab ->
             val bounds = device.findObject(By.text(tab)).visibleBounds
             assertTrue("$tab clipped horizontally", bounds.left >= 0 && bounds.right <= device.displayWidth)
         }
@@ -251,7 +252,7 @@ class NoorUiTest {
 
         device.pressBack()
         assertTrue(device.wait(Until.hasObject(By.desc("شاشة القراءة")), 3_000))
-        assertFalse(device.hasObject(By.text("الترجمة الإنجليزية")))
+        assertFalse(device.hasObject(By.text("الترجمة")))
     }
 
     @Test

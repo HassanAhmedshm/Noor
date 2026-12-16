@@ -61,6 +61,11 @@ class Preferences(context: Context) {
         get() = store.getString("tafsir_slug", "ar-tafsir-muyassar") ?: "ar-tafsir-muyassar"
         set(value) = store.edit().putString("tafsir_slug", value).apply()
 
+    var selectedTranslationKey: String
+        get() = store.getString("translation_key", TranslationRepository.BUNDLED_KEY)
+            ?: TranslationRepository.BUNDLED_KEY
+        set(value) = store.edit().putString("translation_key", value).apply()
+
     var audioContinuous: Boolean
         get() = store.getBoolean("audio_continuous", false)
         set(value) = store.edit().putBoolean("audio_continuous", value).apply()

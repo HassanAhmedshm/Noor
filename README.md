@@ -39,7 +39,7 @@
 
 **Free forever — no ads, no analytics, no accounts.**
 
-1. Download **`Noor-Minimalist-Quran-v0.1.2.apk`** from the [**Latest GitHub Release**](https://github.com/HassanAhmedshm/Noor/releases/latest).
+1. Download **`Noor-Minimalist-Quran-v0.2.0.apk`** from the [**Latest GitHub Release**](https://github.com/HassanAhmedshm/Noor/releases/latest).
 2. Open the APK on your Android 11+ phone (enable *Install unknown apps* for your browser or file manager if prompted).
 3. Verify the APK's **SHA-256 checksum** against the hash published in the release notes if you want to confirm file integrity.
 
@@ -63,10 +63,10 @@ https://github.com/HassanAhmedshm/Noor
 - **Dark Mode & White-Page Option:** Switch between Light Mode (`الوضع النهاري`) and Dark Mode (`الوضع الليلي`) styling all app surfaces and Android System UI bars, plus an optional toggle (`إبقاء صفحات المصحف بيضاء`) to keep reading pages bright white while the surrounding UI stays dark.
 - **Accessible Typography & Control Style:** Text sizes from `16sp` to `80sp` (plus `Auto` page-fit), full RTL layout tuned for large system font scales, and a choice between explicit Arabic word labels (`كلمات واضحة`, default) and crisp custom vector icons (`أيقونات`).
 - **Long-Press Ayah Sheet:** Long-press any ayah to inspect:
-  - **English Translation:** 100% offline bundled Sahih International translation.
+  - **Multilingual Translations:** 100% offline bundled Sahih International English translation plus **78 on-demand multilingual translations** (with footnotes and proper RTL/LTR rendering) powered by [**QuranEnc.com**](https://quranenc.com) — downloadable per surah or as complete offline editions.
   - **Listen (13 Free Reciters):** On-demand per-surah MP3 downloads (including Sheikh **محمد اللحيدان**) with exact ayah seeking, SeekBar scrubbing, single/continuous/repeat playback, and a mini player bar.
   - **Tafseer:** Downloadable Arabic and English tafseers (per surah or full edition).
-- **Search, Bookmarks & Storage Manager:** Diacritic-insensitive Arabic search across all `6,236` ayahs, vertical Bookmarks / Surahs / Juzs tabs, persistent reading position, and a Settings download manager to delete individual or all downloaded surahs and tafseers.
+- **Search, Bookmarks & Storage Manager:** Diacritic-insensitive Arabic search across all `6,236` ayahs, vertical Bookmarks / Surahs / Juzs tabs, persistent reading position, and a Settings download manager to download or delete surah recitations, tafseers, and QuranEnc translations.
 - **Pure Kotlin & Zero Third-Party Runtime Dependencies:** Built strictly with Kotlin stdlib and Android framework Views — keeping the release APK ultra-lightweight (~1.2 MB) and auditable.
 
 ---
@@ -75,7 +75,7 @@ https://github.com/HassanAhmedshm/Noor
 
 | Permission | Why it is needed |
 |---|---|
-| `INTERNET` | Used **strictly** when you tap to download optional surah audio recitations or tafseer editions. Core Quran reading, English translation, Tajweed colors, search, and bookmarks work **100% offline**. |
+| `INTERNET` | Used **strictly** when you tap to download optional surah audio recitations, tafseer editions, or multilingual QuranEnc translations. Core Quran reading, bundled English translation, Tajweed colors, search, and bookmarks work **100% offline**. |
 
 No analytics, no crash reporters, no ads, no accounts.
 
@@ -86,7 +86,7 @@ No analytics, no crash reporters, no ads, no accounts.
 **Prerequisites:** JDK 17 and Android SDK 35 (`compileSdk = 35`, `minSdk = 30`). Production code uses only Kotlin stdlib and Android framework Views (AndroidX test libraries are confined to `androidTest`).
 
 ```bash
-# Run the 11 JVM unit tests, Android Lint, and build Debug APK
+# Run the 12 JVM unit tests, Android Lint, and build Debug APK
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
 # Validate bundled Quran corpus (6,236 ayahs, 114 surahs, 604 pages) & Tajweed spans
@@ -135,6 +135,7 @@ Contributions, bug reports, accessibility feedback, and ideas are very welcome!
   - Arabic text from [Quranpedia.net](https://quranpedia.net) (Mushaf 2, dump `2026-11-25`)
   - Surah names, ayah counts, page/juz boundaries, and Sahih International English translation from [Tanzil.net](https://tanzil.net) ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/))
   - Tajweed annotations derived from [`cpfair/quran-tajweed`](https://github.com/cpfair/quran-tajweed) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/))
+  - Multilingual translations (78 editions, verbatim text & footnotes) from [QuranEnc.com](https://quranenc.com) (API v1)
   - On-demand recitations from Quran.com / QuranicAudio, `mp3quran.net`, and [`its3li/quran-word-timings`](https://github.com/its3li/quran-word-timings) (`CC0-1.0`); on-demand tafseers from [`spa5k/tafsir_api`](https://github.com/spa5k/tafsir_api)
   - Full hashes, URLs, and provenance are documented in [`DATA_SOURCES.md`](DATA_SOURCES.md).
 
